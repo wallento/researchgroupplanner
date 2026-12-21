@@ -17,7 +17,7 @@ from django.utils import timezone
 
 from projects.models import EmploymentCategories
 
-from .forms import AllocationForm, PlanEmploymentForm, RebookingForm
+from .forms import AllocationForm, EmploymentForm, PlanEmploymentForm, RebookingForm
 from .utils import (
     apply_tariff_salaries,
     create_planned_employment,
@@ -312,6 +312,53 @@ def estimate_salaries(request: HttpRequest, employment_id: int):
         if missing:
             messages.warning(request, "Ohne Tabellenwert, unverändert gelassen: " + ", ".join(missing))
     return redirect("staffing:details", staff_id=employment.staff_member_id)
+
+
+EMPLOYMENT_COST_FIELDS = {
+    "start_date", "end_date", "percentage", "salary_category", "start_level", "level_start_date",
+    "statutory_health_insurance", "category", "has_bachelor",
+}
+
+
+def edit_employment(request: HttpRequest, employment_id: int):
+    """Edit an employment (e.g. Geplant → Vertrag); re-estimates salaries when cost-relevant fields change."""
+    employment = get_object_or_404(Employment.objects.select_related("staff_member"), id=employment_id)
+    form = EmploymentForm(request.POST or None, instance=employment)
+    if request.method == "POST" and form.is_valid():
+        start, end = form.cleaned_data["start_date"], form.cleaned_data["end_date"]
+        allocations = list(employment.stafffundingallocation_set.order_by("start_date"))
+        outside = [
+            a for a in allocations
+            if a.start_date < start or a.start_date > end or (a.end_date and a.end_date > end)
+        ]
+        if outside:
+            form.add_error(None, "Zuordnungen liegen außerhalb des neuen Zeitraums: " + "; ".join(
+                f"{a.source()} {a.start_date:%d.%m.%Y} – {(a.end_date or employment.end_date):%d.%m.%Y}"
+                for a in outside
+            ) + ". Bitte zuerst die Zuordnungen anpassen.")
+        else:
+            sap_actuals = get_sap_actuals_by_month(allocations)
+            cost_relevant = bool(EMPLOYMENT_COST_FIELDS & set(form.changed_data))
+            try:
+                with transaction.atomic():
+                    employment = form.save()
+                    for rebooking in Rebooking.objects.filter(allocation__employment=employment):
+                        rebooking.full_clean()
+                    missing = None
+                    if cost_relevant and employment.has_salary_basis():
+                        missing = apply_tariff_salaries(
+                            employment, from_month=estimate_from_month(employment, sap_actuals)
+                        )
+            except ValidationError as error:
+                form.add_error(None, "Offene Umbuchung passt nicht mehr: " + " ".join(error.messages))
+            else:
+                messages.success(request, "Anstellung gespeichert.")
+                if missing is not None:
+                    messages.info(request, "Gehälter aus den Entgelttabellen neu geschätzt.")
+                    if missing:
+                        messages.warning(request, "Ohne Tabellenwert, unverändert gelassen: " + ", ".join(missing))
+                return redirect("staffing:details", staff_id=employment.staff_member_id)
+    return render(request, "staffing/employment_form.html", {"employment": employment, "form": form})
 
 
 def _allocation(allocation_id):

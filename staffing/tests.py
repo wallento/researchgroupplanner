@@ -168,3 +168,44 @@ class UniversalStaffFundingTests(TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "Universalprojekt")
+
+
+class EditEmploymentViewTests(TestCase):
+    def setUp(self):
+        self.staff_member = StaffMember.objects.create(first_name="Plan", last_name="Person")
+        self.employment = Employment.objects.create(
+            staff_member=self.staff_member, start_date=date(2026, 1, 1), end_date=date(2026, 12, 31),
+            percentage=Decimal("50.00"), status="planned",
+        )
+        user = get_user_model().objects.create_user(username="edit-employment", password="test-password")
+        self.client.force_login(user)
+        self.url = reverse("staffing:edit_employment", args=[self.employment.id])
+
+    def _data(self, **changes):
+        data = {
+            "start_date": "2026-01-01", "end_date": "2026-12-31", "percentage": "50", "category": "researcher",
+            "status": "planned", "statutory_health_insurance": "on",
+        }
+        data.update(changes)
+        return data
+
+    def test_details_link_to_edit(self):
+        response = self.client.get(reverse("staffing:details", args=[self.staff_member.id]))
+        self.assertContains(response, self.url)
+
+    def test_change_status_from_planned_to_contract(self):
+        response = self.client.post(self.url, self._data(status="contract"))
+        self.assertRedirects(response, reverse("staffing:details", args=[self.staff_member.id]))
+        self.employment.refresh_from_db()
+        self.assertEqual(self.employment.status, "contract")
+
+    def test_rejects_period_that_excludes_allocations(self):
+        StaffFundingAllocation.objects.create(
+            employment=self.employment, is_universal=True, percentage=Decimal("50.00"),
+            start_date=date(2026, 1, 1), end_date=date(2026, 12, 31),
+        )
+        response = self.client.post(self.url, self._data(end_date="2026-06-30"))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "außerhalb des neuen Zeitraums")
+        self.employment.refresh_from_db()
+        self.assertEqual(self.employment.end_date, date(2026, 12, 31))

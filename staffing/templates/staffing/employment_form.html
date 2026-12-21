@@ -1,0 +1,23 @@
+{% extends "controlling/base.html" %}
+
+{% load django_bootstrap5 %}
+
+{% block title %}Anstellung bearbeiten{% endblock %}
+{% block heading %}Anstellung bearbeiten{% endblock %}
+
+{% block content %}
+<p>
+    <a href="{% url 'staffing:details' employment.staff_member_id %}">← {{ employment.staff_member }}</a>
+</p>
+<p class="text-muted small">
+    Ändern sich Zeitraum, Umfang, Kategorie oder Eingruppierung, werden die Gehälter aus den Entgelttabellen neu geschätzt
+    (Monate mit SAP-Ist bleiben unverändert).
+</p>
+
+<form method="post" style="max-width: 40rem;">
+    {% csrf_token %}
+    {% bootstrap_form form %}
+    <button type="submit" class="btn btn-primary">Speichern</button>
+    <a class="btn btn-link" href="{% url 'staffing:details' employment.staff_member_id %}">Abbrechen</a>
+</form>
+{% endblock %}

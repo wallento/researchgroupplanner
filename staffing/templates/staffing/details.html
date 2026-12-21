@@ -242,6 +242,7 @@
       <h3>{{ employment.get_category }}{% if employment.salary_category %}, {{ employment.salary_category }}{% endif %} ({{ employment.start_date }} - {{ employment.end_date }}, {{ employment.percentage }}%)
         {% if employment.status != "contract" %}<span class="badge text-bg-info align-middle fs-6">{{ employment.get_status_display }}</span>{% endif %}
         {% if not employment.statutory_health_insurance %}<span class="badge text-bg-light border align-middle fs-6" title="Ohne Arbeitgeberanteile zur Kranken- und Pflegeversicherung">privat versichert</span>{% endif %}
+        <a class="btn btn-sm btn-outline-secondary align-middle" href="{% url 'staffing:edit_employment' employment.id %}">Bearbeiten</a>
       </h3>
       {% if employment.level_steps %}
         <p class="text-muted">

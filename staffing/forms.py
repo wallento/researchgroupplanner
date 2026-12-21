@@ -103,6 +103,11 @@ class EmploymentForm(forms.ModelForm):
             "start_date", "end_date", "percentage", "category", "status", "salary_category", "start_level",
             "level_start_date", "statutory_health_insurance", "has_bachelor",
         ]
+        labels = {
+            "start_date": "Beginn", "end_date": "Ende", "percentage": "Umfang (%)", "category": "Kategorie",
+            "start_level": "Stufe bei Beginn", "level_start_date": "Stufenbeginn (fiktiv)",
+        }
+        widgets = {"start_date": DateInput(), "end_date": DateInput(), "level_start_date": DateInput()}
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
