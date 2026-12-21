@@ -899,6 +899,29 @@ class McpEndpointTests(TestCase):
         result, _ = self.call("update_project", arguments)
         self.assertTrue(result["isError"])
 
+    def test_add_sap_fund(self):
+        from projects.models import SAPFund
+
+        result, data = self.call("add_sap_fund", {"acronym": "mcpx", "fund_number": "1/070008900", "dry_run": True},
+                                 token=self.staff_token)
+        self.assertFalse(result["isError"], data)
+        self.assertEqual(data["funds"], ["1/070008900"])
+        self.assertFalse(SAPFund.objects.filter(fund_number="1/070008900").exists())
+
+        result, data = self.call("add_sap_fund", {"acronym": "MCPX", "fund_number": "1070008900"},
+                                 token=self.staff_token)
+        self.assertFalse(result["isError"], data)
+        self.assertEqual(SAPFund.objects.get(fund_number="1/070008900").project, self.project)
+
+        for arguments, expected in (({"fund_number": "1/070008900"}, "bereits"), ({"fund_number": "x"}, "Format"),
+                                    ({"acronym": "NOPE", "fund_number": "1/070000001"}, "nicht gefunden")):
+            result, message = self.call("add_sap_fund", {"acronym": "MCPX", **arguments}, token=self.staff_token)
+            self.assertTrue(result["isError"], arguments)
+            self.assertIn(expected, message, arguments)
+
+        result, _ = self.call("add_sap_fund", {"acronym": "MCPX", "fund_number": "1/070000002"})
+        self.assertTrue(result["isError"])
+
     def test_set_monthly_salaries_keeps_sap_months(self):
         self.add_sap_actuals(["2026-01"])
 

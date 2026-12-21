@@ -1563,6 +1563,54 @@ def update_project(user, acronym, dry_run=False, **changes):
 
 
 
+@tool(
+    "add_sap_fund",
+    "Verknüpft ein SAP-PSP-Element (Fondsnummer, z. B. 1/070008900) mit einem Projekt (wie im Admin unter "
+    "SAP-Fonds). dry_run=true prüft nur.",
+    {
+        "acronym": {"type": "string"},
+        "fund_number": {"type": "string", "description": "PSP-Element, z. B. 1/070008900"},
+        "label": {"type": "string"},
+        "dry_run": {"type": "boolean"},
+    },
+    required=["acronym", "fund_number"],
+    write=True,
+)
+def add_sap_fund(user, acronym, fund_number, label="", dry_run=False):
+    import re
+
+    from django.db import transaction
+
+    from projects.models import SAPFund
+
+    project = _project(acronym)
+    fund_number = (fund_number or "").strip()
+    if re.fullmatch(r"\d{9,10}", fund_number):
+        fund_number = f"{fund_number[0]}/{fund_number[1:]}"
+    if not re.fullmatch(r"\d/\d{9}", fund_number):
+        raise ToolError(f"PSP-Element im Format 1/070008900 erwartet, erhalten: {fund_number!r}")
+    existing = SAPFund.objects.select_related("project").filter(fund_number=fund_number).first()
+    if existing is not None:
+        owner = existing.project.acronym if existing.project else "einem Jahrespool/Universalprojekt"
+        raise ToolError(f"PSP-Element {fund_number} ist bereits {owner} zugeordnet.")
+    fund = SAPFund(fund_number=fund_number, label=label or "", project=project)
+    try:
+        fund.full_clean()
+    except ValidationError as error:
+        raise ToolError(" ".join(error.messages))
+    with transaction.atomic():
+        fund.save()
+        result = {
+            "dry_run": bool(dry_run),
+            "acronym": project.acronym,
+            "fund_number": fund.fund_number,
+            "funds": list(project.sap_funds.values_list("fund_number", flat=True)),
+        }
+        if dry_run:
+            transaction.set_rollback(True)
+    return result
+
+
 def _optional_day(value, field, default):
     if value in (None, ""):
         return default
